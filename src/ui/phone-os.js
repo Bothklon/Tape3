@@ -152,11 +152,19 @@ export function createPhoneOs({ mountEl, store, scene, foley, caseData, showToas
     viewerModal.classList.remove("is-hidden");
   }
 
-  function triggerLivePlayback() {
-    if (btnPlayLive.hidden) return;
-    if (liveTimer) clearTimeout(liveTimer);
+  function stopLivePlayback() {
+    if (liveTimer) {
+      clearTimeout(liveTimer);
+      liveTimer = null;
+    }
     viewerImg.classList.remove("is-live-playing");
-    // Restart 1.5s Live Photo animation
+  }
+
+  function startLivePlayback(e) {
+    if (btnPlayLive.hidden) return;
+    e.preventDefault();
+    stopLivePlayback();
+    // Press-and-hold Live Photo: runs 1.5s while held, stops immediately on release
     requestAnimationFrame(() => {
       viewerImg.classList.add("is-live-playing");
     });
@@ -167,7 +175,10 @@ export function createPhoneOs({ mountEl, store, scene, foley, caseData, showToas
     }, 1500);
   }
 
-  btnPlayLive.addEventListener("pointerdown", triggerLivePlayback);
+  btnPlayLive.addEventListener("pointerdown", startLivePlayback);
+  btnPlayLive.addEventListener("pointerup", stopLivePlayback);
+  btnPlayLive.addEventListener("pointercancel", stopLivePlayback);
+  btnPlayLive.addEventListener("pointerleave", stopLivePlayback);
   root.querySelector('[data-action="close-viewer"]').addEventListener("click", () => {
     foley.play("tap");
     closeViewer();

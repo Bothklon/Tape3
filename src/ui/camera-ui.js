@@ -6,8 +6,10 @@
 
 import {
   applyFacingSwitch,
-  clampFocusPoint,
+  canvasNormalizedToViewfinderPercent,
   clampPan,
+  clientPointToCanvasNormalized,
+  createDefaultCameraState,
   evaluateHotspot,
 } from "../engine/camera-math.js";
 import { iconSvg } from "./icons.js";
@@ -88,20 +90,30 @@ export function createCameraUi({ mountEl, store, scene, foley, shutterFlash, cas
   const zoomBtns = [...root.querySelectorAll("[data-zoom]")];
   const modeBtns = [...root.querySelectorAll("[data-mode]")];
 
-  let camState = {
-    mode: "PHOTO",
-    zoom: "1x",
-    facing: "back",
-    flash: false,
-    isLive: false,
-    pan: { x: 0, y: 0 },
-    focusPoint: { x: 0.5, y: 0.5 },
-    lockedHotspotId: null,
-  };
+  let camState = createDefaultCameraState();
+
+  function resetCameraState() {
+    camState = createDefaultCameraState();
+    syncControls();
+  }
+
+  const unsubReset = typeof store.onReset === "function" ? store.onReset(resetCameraState) : () => {};
 
   function updateFocusVisuals(pulse = false) {
-    focusBox.style.left = `${(camState.focusPoint.x * 100).toFixed(1)}%`;
-    focusBox.style.top = `${(camState.focusPoint.y * 100).toFixed(1)}%`;
+    const canvasRect = mountEl.getBoundingClientRect();
+    const vfRect = viewfinder.getBoundingClientRect();
+    if (canvasRect.width > 0 && vfRect.width > 0) {
+      const { leftPct, topPct } = canvasNormalizedToViewfinderPercent(
+        camState.focusPoint,
+        canvasRect,
+        vfRect
+      );
+      focusBox.style.left = `${leftPct.toFixed(2)}%`;
+      focusBox.style.top = `${topPct.toFixed(2)}%`;
+    } else {
+      focusBox.style.left = `${(camState.focusPoint.x * 100).toFixed(1)}%`;
+      focusBox.style.top = `${(camState.focusPoint.y * 100).toFixed(1)}%`;
+    }
     if (pulse) {
       focusBox.classList.add("is-pulse");
       setTimeout(() => focusBox.classList.remove("is-pulse"), 140);
@@ -184,10 +196,8 @@ export function createCameraUi({ mountEl, store, scene, foley, shutterFlash, cas
     panStart = null;
 
     if (wasTap && camState.facing === "back") {
-      const rect = viewfinder.getBoundingClientRect();
-      const nx = (e.clientX - rect.left) / Math.max(1, rect.width);
-      const ny = (e.clientY - rect.top) / Math.max(1, rect.height);
-      camState.focusPoint = clampFocusPoint({ x: nx, y: ny });
+      const canvasRect = mountEl.getBoundingClientRect();
+      camState.focusPoint = clientPointToCanvasNormalized(e.clientX, e.clientY, canvasRect);
       scene.setCameraState({ focusPoint: camState.focusPoint });
       foley.play("tap");
       updateFocusVisuals(true);
@@ -334,7 +344,10 @@ export function createCameraUi({ mountEl, store, scene, foley, shutterFlash, cas
   return {
     el: root,
     render,
+    resetCameraState,
+    getCameraState: () => ({ ...camState }),
     destroy() {
+      unsubReset();
       root.remove();
     },
   };

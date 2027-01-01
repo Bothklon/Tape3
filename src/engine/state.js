@@ -35,6 +35,7 @@ export const createInitialState = () => ({
   },
   inspectedHotspots: [],
   photos: [],
+  nextPhotoSeq: 1,
   sentPhotosByChat: {},
   chatMessages: {}, // { chat_test: [ { id, sender, text, photoId?, clock } ] }
   campaignFlags: {},
@@ -143,6 +144,10 @@ export function sanitizeState(raw) {
     },
     inspectedHotspots,
     photos,
+    nextPhotoSeq: Math.max(
+      photos.length + 1,
+      Math.floor(sanitizeNumber(migrated.nextPhotoSeq, photos.length + 1, 1, 1e9))
+    ),
     sentPhotosByChat,
     chatMessages,
     campaignFlags: migrated.campaignFlags && typeof migrated.campaignFlags === "object" && !Array.isArray(migrated.campaignFlags)
@@ -218,12 +223,18 @@ export class GameStore {
     this.caseData = caseData;
     this.state = this.adapter.load();
     this.listeners = new Set();
+    this.resetListeners = new Set();
     this._lastShutterAt = -Infinity;
   }
 
   subscribe(fn) {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
+  }
+
+  onReset(fn) {
+    this.resetListeners.add(fn);
+    return () => this.resetListeners.delete(fn);
   }
 
   notify() {
@@ -247,6 +258,9 @@ export class GameStore {
   reset() {
     this.state = this.adapter.reset();
     this._lastShutterAt = -Infinity;
+    for (const fn of this.resetListeners) {
+      fn(this.state);
+    }
     this.notify();
     return this.state;
   }
@@ -318,8 +332,9 @@ export class GameStore {
       corpseFlipped: this.state.corpseFlipped,
     });
 
-    const nextSeq = this.state.photos.length + 1;
-    const id = `cap_${String(nextSeq).padStart(3, "0")}_${Math.abs(Math.floor(now % 10000))}`;
+    const seq = Math.max(1, Math.floor(Number(this.state.nextPhotoSeq || this.state.photos.length + 1)));
+    const stamp = Math.abs(Math.floor(now)).toString(36);
+    const id = `cap_${String(seq).padStart(4, "0")}_${stamp}`;
 
     const record = {
       id,
@@ -345,6 +360,7 @@ export class GameStore {
     this.setState((s) => ({
       ...s,
       photos: nextPhotos,
+      nextPhotoSeq: seq + 1,
       inspectedHotspots: nextInspected,
     }));
 

@@ -67,6 +67,61 @@ export function clampFocusPoint(focusPoint) {
 }
 
 /**
+ * Default camera UI state (shared by camera-ui.js and store.reset() recovery).
+ */
+export function createDefaultCameraState() {
+  return {
+    mode: "PHOTO",
+    zoom: "1x",
+    facing: "back",
+    flash: false,
+    isLive: false,
+    pan: { x: 0, y: 0 },
+    focusPoint: { x: 0.5, y: 0.5 },
+    lockedHotspotId: null,
+  };
+}
+
+/**
+ * Map a pointer client coordinate (clientX, clientY) into normalized full-canvas coordinates (0..1, 0..1).
+ * Prevents vertical offset drift between .camera-viewfinder and full PixiJS canvas.
+ */
+export function clientPointToCanvasNormalized(clientX, clientY, canvasRect) {
+  const left = Number(canvasRect?.left ?? 0);
+  const top = Number(canvasRect?.top ?? 0);
+  const width = Math.max(1, Number(canvasRect?.width ?? DEFAULT_SCENE_SIZE.width));
+  const height = Math.max(1, Number(canvasRect?.height ?? DEFAULT_SCENE_SIZE.height));
+  return clampFocusPoint({
+    x: (clientX - left) / width,
+    y: (clientY - top) / height,
+  });
+}
+
+/**
+ * Convert a full-canvas normalized focusPoint (0..1, 0..1) into percentage coordinates
+ * relative to .camera-viewfinder so the yellow 68x68px focus box lands exactly under the tap.
+ */
+export function canvasNormalizedToViewfinderPercent(focusPoint, canvasRect, viewfinderRect) {
+  const fp = clampFocusPoint(focusPoint);
+  const cLeft = Number(canvasRect?.left ?? 0);
+  const cTop = Number(canvasRect?.top ?? 0);
+  const cW = Math.max(1, Number(canvasRect?.width ?? DEFAULT_SCENE_SIZE.width));
+  const cH = Math.max(1, Number(canvasRect?.height ?? DEFAULT_SCENE_SIZE.height));
+
+  const vLeft = Number(viewfinderRect?.left ?? cLeft);
+  const vTop = Number(viewfinderRect?.top ?? cTop);
+  const vW = Math.max(1, Number(viewfinderRect?.width ?? cW));
+  const vH = Math.max(1, Number(viewfinderRect?.height ?? cH));
+
+  const clientX = cLeft + fp.x * cW;
+  const clientY = cTop + fp.y * cH;
+
+  const leftPct = Math.round(clamp(((clientX - vLeft) / vW) * 100, 0, 100) * 100) / 100;
+  const topPct = Math.round(clamp(((clientY - vTop) / vH) * 100, 0, 100) * 100) / 100;
+  return { leftPct, topPct };
+}
+
+/**
  * Convert normalized viewfinder focus point (0..1, 0..1) into scene world coordinates.
  * Scene world origin is (0, 0) at top-left of sceneSize; camera pivots around center.
  */
