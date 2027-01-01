@@ -76,6 +76,27 @@ function sanitizePhotoRecord(raw, index) {
 }
 
 /**
+ * Resolve a chat reply entry supporting both legacy plain string and Phase 1.5+ `{ text, juice }`.
+ */
+export function resolveReplyEntry(entry, fallbackText) {
+  if (typeof entry === "string" && entry.trim()) {
+    return { text: entry, juice: null };
+  }
+  if (entry && typeof entry === "object" && typeof entry.text === "string" && entry.text.trim()) {
+    const rawJuice = entry.juice && typeof entry.juice === "object" && !Array.isArray(entry.juice)
+      ? {
+          ...(typeof entry.juice.anim === "string" ? { anim: entry.juice.anim } : {}),
+          ...(typeof entry.juice.fx === "string" ? { fx: entry.juice.fx } : {}),
+          ...(typeof entry.juice.sfx === "string" ? { sfx: entry.juice.sfx } : {}),
+        }
+      : null;
+    const juice = rawJuice && Object.keys(rawJuice).length > 0 ? rawJuice : null;
+    return { text: entry.text, juice };
+  }
+  return { text: fallbackText, juice: null };
+}
+
+/**
  * Migrate and sanitize loaded state so corrupt JSON, NaN, or missing fields never crash the game.
  */
 export function sanitizeState(raw) {
@@ -124,6 +145,7 @@ export function sanitizeState(raw) {
             text: m.text,
             photoId: typeof m.photoId === "string" ? m.photoId : null,
             clock: typeof m.clock === "string" ? m.clock : "02:14",
+            ...(m.juice && typeof m.juice === "object" && !Array.isArray(m.juice) ? { juice: { ...m.juice } } : {}),
           }));
       }
     }
@@ -390,23 +412,36 @@ export class GameStore {
       clock: this.state.fakeClock,
     };
 
-    let botText;
+    let resolved;
     if (photo.facing === "front") {
-      botText = threadCfg?.replies?.frontCam || "ได้รับภาพกล้องหน้าแล้ว (ไม่มีจุดตรวจบนศพ)";
+      resolved = resolveReplyEntry(
+        threadCfg?.replies?.frontCam,
+        "ได้รับภาพกล้องหน้าแล้ว (ไม่มีจุดตรวจบนศพ)"
+      );
     } else if (photo.hotspotId && threadCfg?.replies?.byHotspot?.[photo.hotspotId]) {
-      botText = threadCfg.replies.byHotspot[photo.hotspotId];
+      resolved = resolveReplyEntry(
+        threadCfg.replies.byHotspot[photo.hotspotId],
+        `ยืนยันรับหลักฐาน: ${hotspotMeta?.label || photo.hotspotId} (${photo.hotspotId}) ครบถ้วน`
+      );
     } else if (photo.hotspotId) {
-      botText = `ยืนยันรับหลักฐาน: ${hotspotMeta?.label || photo.hotspotId} (${photo.hotspotId}) ครบถ้วน`;
+      resolved = {
+        text: `ยืนยันรับหลักฐาน: ${hotspotMeta?.label || photo.hotspotId} (${photo.hotspotId}) ครบถ้วน`,
+        juice: null,
+      };
     } else {
-      botText = threadCfg?.replies?.noHotspot || "ได้รับรูปแล้ว แต่ยังไม่พบจุดตรวจสำคัญ ลองปรับโหมดหรือซูมใกล้ขึ้น";
+      resolved = resolveReplyEntry(
+        threadCfg?.replies?.noHotspot,
+        "ได้รับรูปแล้ว แต่ยังไม่พบจุดตรวจสำคัญ ลองปรับโหมดหรือซูมใกล้ขึ้น"
+      );
     }
 
     const botMsg = {
       id: `m_b_${existingMsgs.length + 2}`,
       sender: "bot",
-      text: botText,
+      text: resolved.text,
       photoId: null,
       clock: this.state.fakeClock,
+      ...(resolved.juice ? { juice: resolved.juice } : {}),
     };
 
     this.setState((s) => ({
@@ -421,6 +456,6 @@ export class GameStore {
       },
     }));
 
-    return { ok: true, photo, botMessage: botMsg };
+    return { ok: true, photo, botMessage: botMsg, juice: resolved.juice };
   }
 }

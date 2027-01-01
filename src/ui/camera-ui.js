@@ -124,6 +124,7 @@ export function createCameraUi({ mountEl, store, scene, foley, shutterFlash, cas
       }
     }
 
+    const prevLocked = camState.lockedHotspotId;
     const hotspots = caseData?.hotspots || [];
     const matchedId = evaluateHotspot({
       hotspots,
@@ -135,6 +136,10 @@ export function createCameraUi({ mountEl, store, scene, foley, shutterFlash, cas
       corpseFlipped: store.state.corpseFlipped,
     });
     camState.lockedHotspotId = matchedId;
+
+    if (matchedId && pulse && matchedId !== prevLocked) {
+      foley.play("focus_lock");
+    }
 
     if (matchedId) {
       const meta = hotspots.find((h) => h.id === matchedId);
@@ -172,6 +177,9 @@ export function createCameraUi({ mountEl, store, scene, foley, shutterFlash, cas
       pan: camState.pan,
       focusPoint: camState.focusPoint,
     });
+    if (store.state.viewMode === "camera") {
+      foley.setAmbient?.(effectiveMode === "UV" ? "ambient_uv" : "ambient_morgue");
+    }
     updateFocusVisuals(false);
   }
 
@@ -179,6 +187,7 @@ export function createCameraUi({ mountEl, store, scene, foley, shutterFlash, cas
   let dragStart = null;
   let panStart = null;
   let movedPx = 0;
+  let lastRustleAt = 0;
 
   viewfinder.addEventListener("pointerdown", (e) => {
     if (e.target.closest("button")) return;
@@ -197,6 +206,12 @@ export function createCameraUi({ mountEl, store, scene, foley, shutterFlash, cas
     if (camState.facing === "back" && movedPx > 6) {
       camState.pan = clampPan({ x: panStart.x + dx, y: panStart.y + dy }, camState.zoom);
       scene.setCameraState({ pan: camState.pan });
+      const now = performance.now();
+      if (now - lastRustleAt > 260) {
+        lastRustleAt = now;
+        const velocity = Math.min(1, Math.hypot(e.movementX || 0, e.movementY || 0) / 24);
+        foley.play("paper_rustle", { velocity: Math.max(0.2, velocity) });
+      }
       updateFocusVisuals(false);
     }
   });
@@ -259,7 +274,7 @@ export function createCameraUi({ mountEl, store, scene, foley, shutterFlash, cas
       if (camState.facing === "front") return;
       camState.zoom = b.dataset.zoom;
       camState.pan = clampPan(camState.pan, camState.zoom);
-      foley.play("tap");
+      foley.play("zoom_tick", { zoom: camState.zoom });
       syncControls();
     });
   }

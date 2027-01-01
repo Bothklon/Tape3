@@ -82,9 +82,10 @@ export function createPhoneOs({ mountEl, store, scene, foley, caseData, showToas
 
   let activePreviewHandle = null;
   let liveTimer = null;
+  let pendingJuiceAnim = null;
 
   function lowerPhone() {
-    foley.play("tap");
+    foley.play("phone_lower");
     closeViewer();
     closePicker();
     store.setState((s) => ({
@@ -211,7 +212,12 @@ export function createPhoneOs({ mountEl, store, scene, foley, caseData, showToas
         const res = store.sendPhotoToChat(chatId, photo.id, caseData);
         closePicker();
         if (res.ok) {
-          foley.play("tap");
+          foley.play("chat_send");
+          const replySfx = res.juice?.sfx || "chat_receive";
+          setTimeout(() => foley.play(replySfx), 150);
+          if (res.juice?.anim) {
+            pendingJuiceAnim = res.juice.anim;
+          }
           showToast("ส่งภาพเข้าแชทแล้ว");
         }
       });
@@ -362,6 +368,19 @@ export function createPhoneOs({ mountEl, store, scene, foley, caseData, showToas
       bubble.appendChild(clk);
       msgList.appendChild(bubble);
     }
+    if (pendingJuiceAnim && msgList.lastElementChild) {
+      const animName = pendingJuiceAnim;
+      pendingJuiceAnim = null;
+      const cls =
+        animName === "shake"
+          ? "is-juice-shake"
+          : animName === "popup_open"
+            ? "is-juice-pop"
+            : "is-juice-bounce";
+      const targetEl = msgList.lastElementChild;
+      targetEl.classList.add(cls);
+      setTimeout(() => targetEl.classList.remove(cls), 380);
+    }
     msgList.scrollTop = msgList.scrollHeight;
   }
 
@@ -399,7 +418,7 @@ export function createPhoneOs({ mountEl, store, scene, foley, caseData, showToas
     viewport.querySelector('[data-action="go-home"]').addEventListener("click", () => openApp("home"));
     viewport.querySelector('[data-action="reset-save"]').addEventListener("click", () => {
       store.reset();
-      scene.setCorpseFlipped(false);
+      scene.setCorpseFlipped(false, { animate: false });
       scene.setTrayOpen(false);
       foley.play("tap");
       showToast("ล้างเซฟกลับค่าเริ่มต้นแล้ว");
