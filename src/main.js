@@ -75,11 +75,10 @@ async function boot() {
   store.subscribe(renderAll);
   renderAll(store.state);
 
-  // Audio Unlock first-tap screen
-  unlockBtn.addEventListener("click", async () => {
-    await foley.unlock();
-    foley.play("tap");
+  // Audio Unlock first-tap screen (hide overlay immediately; never block UI on AudioContext.resume)
+  unlockBtn.addEventListener("click", () => {
     unlockOverlay.classList.add("is-hidden");
+    foley.unlock().then(() => foley.play("tap")).catch(() => {});
   });
 }
 
