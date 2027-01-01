@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0f1619" />
+    <title>TAPE 3 — Phase 1 Vertical Slice</title>
+    <link rel="stylesheet" href="./src/styles/tokens.css" />
+    <link rel="stylesheet" href="./src/styles/layout.css" />
+    <link rel="stylesheet" href="./src/styles/camera.css" />
+  </head>
+  <body>
+    <div id="app-shell" class="app-shell">
+      <!-- Layer 0: PixiJS v8 30 FPS Canvas -->
+      <div id="scene-layer" class="scene-layer" aria-label="ฉากห้องชันสูตร"></div>
+
+      <!-- Debug HUD: Renderer Type & Live FPS -->
+      <div id="debug-hud" class="debug-hud" aria-live="polite">INIT • 30 FPS</div>
+
+      <!-- Global Toast Notification -->
+      <div id="toast-banner" class="toast-banner" role="status" aria-live="polite"></div>
+
+      <!-- Audio Unlock Screen -->
+      <div id="unlock-overlay" class="unlock-overlay">
+        <div class="unlock-card">
+          <h1 class="unlock-title">TAPE 3</h1>
+          <p class="unlock-desc">
+            ห้องชันสูตร รพ.รัฐ เวลา 02:14 น.<br />
+            แตะเพื่อเปิดระบบเสียงและเริ่มตรวจร่างทดสอบ (Phase 1)
+          </p>
+          <button type="button" id="unlock-start-btn" class="unlock-start-btn">
+            เริ่มเวรชันสูตร
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

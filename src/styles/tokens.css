@@ -1,0 +1,50 @@
+:root {
+  /* Cold Watercolor Paper-Cut Palette */
+  --bg-deep: #0f1619;
+  --paper-edge: #efebe0;
+  --paper-card: #ece7dc;
+  --paper-ink: #1b2428;
+  --shadow-ink: rgba(22, 27, 51, 0.34);
+
+  /* Translucent Dark Surfaces (flat alpha, no blur) */
+  --surface-dark: rgba(10, 12, 16, 0.72);
+  --surface-sheet: #13181e;
+  --surface-elevated: #1c242d;
+  --surface-border: rgba(239, 235, 224, 0.14);
+
+  /* Accents */
+  --iphone-yellow: #ffd60a;
+  --uv-purple: #7b3fe4;
+  --uv-glow: #b980ff;
+  --clinical-teal: #7db4b0;
+  --danger-red: #e05a5a;
+
+  /* Text */
+  --text-primary: #f2f1ec;
+  --text-secondary: #a8b4ba;
+  --text-muted: #78868e;
+
+  /* Typography (Mobile Thai safe: >=14px body, 16px inputs, line-height 1.5) */
+  --font-sans: "Sarabun", "Noto Sans Thai", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --text-sm: 14px;
+  --text-md: 15px;
+  --text-input: 16px;
+  --text-lg: 18px;
+  --line-thai: 1.5;
+
+  /* Hitbox & Layout */
+  --hitbox-min: 44px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --sheet-radius: 26px;
+
+  /* Z-Index Layers */
+  --z-scene: 1;
+  --z-hud: 10;
+  --z-camera: 20;
+  --z-phone: 30;
+  --z-modal: 40;
+  --z-debug: 50;
+  --z-unlock: 60;
+}

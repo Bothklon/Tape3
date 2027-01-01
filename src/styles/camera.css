@@ -1,0 +1,283 @@
+/* Layer 2: Transparent iPhone Camera Viewfinder over PixiJS Canvas */
+.camera-layer {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-camera);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.98);
+  transition: opacity 160ms ease, transform 180ms ease;
+  contain: layout paint style;
+}
+
+.camera-layer.is-open {
+  pointer-events: auto;
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* Top Camera Controls */
+.camera-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(10px + var(--safe-top)) 12px 8px;
+  background: var(--surface-dark);
+  flex-shrink: 0;
+}
+
+.cam-top-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cam-icon-btn {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 999px;
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.cam-icon-btn.is-active {
+  color: var(--iphone-yellow);
+  background: rgba(255, 214, 10, 0.16);
+  outline: 1px solid rgba(255, 214, 10, 0.5);
+}
+
+.cam-icon-btn.is-uv-active {
+  color: var(--uv-glow);
+  background: rgba(123, 63, 228, 0.25);
+  outline: 1px solid var(--uv-glow);
+}
+
+/* Transparent Viewfinder Window (Pan + Tap to Focus directly over PixiJS) */
+.camera-viewfinder {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  background: transparent;
+  overflow: hidden;
+  touch-action: none;
+}
+
+/* 3x3 Rule-of-Thirds Grid */
+.camera-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.camera-grid-line {
+  position: absolute;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.camera-grid-line.v1 { left: 33.333%; top: 0; bottom: 0; width: 1px; }
+.camera-grid-line.v2 { left: 66.666%; top: 0; bottom: 0; width: 1px; }
+.camera-grid-line.h1 { top: 33.333%; left: 0; right: 0; height: 1px; }
+.camera-grid-line.h2 { top: 66.666%; left: 0; right: 0; height: 1px; }
+
+/* 68x68px iPhone Yellow Focus Box (#FFD60A) */
+.camera-focus-box {
+  position: absolute;
+  width: 68px;
+  height: 68px;
+  border: 2px solid var(--iphone-yellow);
+  transform: translate(-50%, -50%) scale(1);
+  pointer-events: none;
+  opacity: 0.92;
+  transition: transform 140ms ease, opacity 180ms ease;
+}
+
+.camera-focus-box::before,
+.camera-focus-box::after {
+  content: "";
+  position: absolute;
+  background: var(--iphone-yellow);
+}
+
+.camera-focus-box::before {
+  top: 50%;
+  left: -1px;
+  width: 6px;
+  height: 2px;
+  transform: translateY(-50%);
+}
+
+.camera-focus-box::after {
+  left: 50%;
+  top: -1px;
+  width: 2px;
+  height: 6px;
+  transform: translateX(-50%);
+}
+
+.camera-focus-box.is-pulse {
+  transform: translate(-50%, -50%) scale(1.14);
+}
+
+.camera-hotspot-pill {
+  position: absolute;
+  bottom: 58px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(10, 12, 16, 0.82);
+  border: 1px solid rgba(255, 214, 10, 0.65);
+  color: var(--iphone-yellow);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 14px;
+  line-height: 1.35;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.camera-hotspot-pill.is-hidden {
+  display: none;
+}
+
+/* Zoom Pills (.5x / 1x / 2x) */
+.camera-zoom-row {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(10, 12, 16, 0.72);
+}
+
+.cam-zoom-btn {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.cam-zoom-btn.is-active {
+  color: var(--iphone-yellow);
+  background: rgba(255, 214, 10, 0.18);
+  outline: 1px solid rgba(255, 214, 10, 0.6);
+}
+
+/* Bottom Camera Deck */
+.camera-bottom-deck {
+  background: var(--surface-dark);
+  padding: 8px 14px calc(12px + var(--safe-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.camera-mode-strip {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+}
+
+.cam-mode-btn {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+}
+
+.cam-mode-btn.is-active {
+  color: var(--iphone-yellow);
+}
+
+.cam-mode-btn.is-uv-mode.is-active {
+  color: var(--uv-glow);
+}
+
+.cam-mode-btn.is-stub {
+  color: var(--text-muted);
+}
+
+.camera-shutter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+}
+
+.cam-thumb-btn {
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1.5px solid var(--surface-border);
+  background: #141a20;
+  padding: 0;
+}
+
+.cam-thumb-btn canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.cam-shutter-btn {
+  width: 72px;
+  height: 72px;
+  border-radius: 999px;
+  border: 4px solid #ffffff;
+  background: transparent;
+  padding: 4px;
+  transition: transform 100ms ease;
+}
+
+.cam-shutter-btn:active {
+  transform: scale(0.92);
+}
+
+.cam-shutter-inner {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: #ffffff;
+  display: block;
+}
+
+.cam-shutter-btn.is-uv .cam-shutter-inner {
+  background: var(--uv-glow);
+}
+
+.cam-flip-btn {
+  width: 52px;
+  height: 52px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--text-primary);
+}
+
+/* 120ms Shutter Flash Overlay (opacity only) */
+.shutter-flash-fx {
+  position: absolute;
+  inset: 0;
+  z-index: 35;
+  background: #ffffff;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 110ms ease-out;
+}
