@@ -7,7 +7,10 @@ import { fileURLToPath } from "node:url";
 import {
   ZOOM_PRESETS,
   applyFacingSwitch,
+  canvasNormalizedToViewfinderPercent,
   clampPan,
+  clientPointToCanvasNormalized,
+  createDefaultCameraState,
   evaluateHotspot,
   focusPointToWorld,
   getPanLimits,
@@ -103,6 +106,33 @@ test("Camera math clamps pan and enforces UV, corpseFlipped, and front-cam edge 
     corpseFlipped: false,
   });
   assert.equal(inUvMode, "neck_bruise");
+
+  // 2b) minZoom enforcement: UV at 1x (scale 1.0 < minZoom 1.5) and 0.5x MUST NOT match neck_bruise
+  const neckFocus1x = { x: 0.5, y: 318 / 844 }; // lands directly on (195, 318) at 1x, pan (0, 0)
+  const worldCheck1x = focusPointToWorld({ focusPoint: neckFocus1x, pan: { x: 0, y: 0 }, zoom: "1x" });
+  assert.ok(Math.abs(worldCheck1x.y - 318) < 2);
+
+  const uvAt1x = evaluateHotspot({
+    hotspots: caseData.hotspots,
+    focusPoint: neckFocus1x,
+    pan: { x: 0, y: 0 },
+    zoom: "1x",
+    mode: "UV",
+    facing: "back",
+    corpseFlipped: false,
+  });
+  assert.equal(uvAt1x, null);
+
+  const uvAtHalfX = evaluateHotspot({
+    hotspots: caseData.hotspots,
+    focusPoint: neckFocus1x,
+    pan: { x: 0, y: 0 },
+    zoom: "0.5x",
+    mode: "UV",
+    facing: "back",
+    corpseFlipped: false,
+  });
+  assert.equal(uvAtHalfX, null);
 
   // 3) Back-side hotspot MUST NOT match when corpseFlipped === false
   const backFocus = { x: 0.5, y: 0.488 }; // lands near (195, 412) at 1x, pan (0,0)
@@ -254,4 +284,167 @@ test("Hygiene scan: zero OS Emoji, zero backdrop-filter, zero DropShadowFilter/B
       assert.equal(/new\s+(DropShadowFilter|BlurFilter)/.test(content), false, `Heavy filter instantiated in ${rel}`);
     }
   }
+});
+
+test("Pure coordinate mapping aligns viewfinder taps with full canvas on 390x844 and 360x780", () => {
+  const viewports = [
+    {
+      name: "390x844",
+      canvasRect: { left: 0, top: 0, width: 390, height: 844 },
+      viewfinderRect: { left: 0, top: 62, width: 390, height: 636 },
+      tap: { x: 195, y: 318 },
+    },
+    {
+      name: "360x780",
+      canvasRect: { left: 0, top: 0, width: 360, height: 780 },
+      viewfinderRect: { left: 0, top: 56, width: 360, height: 586 },
+      tap: { x: 180, y: 294 },
+    },
+  ];
+
+  for (const vp of viewports) {
+    const norm = clientPointToCanvasNormalized(vp.tap.x, vp.tap.y, vp.canvasRect);
+    assert.ok(Math.abs(norm.x - vp.tap.x / vp.canvasRect.width) < 0.002, `${vp.name} norm.x mismatch`);
+    assert.ok(Math.abs(norm.y - vp.tap.y / vp.canvasRect.height) < 0.002, `${vp.name} norm.y mismatch`);
+
+    const pct = canvasNormalizedToViewfinderPercent(norm, vp.canvasRect, vp.viewfinderRect);
+    const placedClientX = vp.viewfinderRect.left + (pct.leftPct / 100) * vp.viewfinderRect.width;
+    const placedClientY = vp.viewfinderRect.top + (pct.topPct / 100) * vp.viewfinderRect.height;
+
+    assert.ok(Math.abs(placedClientX - vp.tap.x) < 1.0, `${vp.name} focus box X drift`);
+    assert.ok(Math.abs(placedClientY - vp.tap.y) < 1.0, `${vp.name} focus box Y drift`);
+  }
+});
+
+test("PhotoRecord.id stays unique past MAX_PHOTOS/deletion and store.reset() resets camState", () => {
+  const sharedMem = createMemoryStorage();
+  const store = new GameStore({
+    adapter: new StorageAdapter(sharedMem),
+    caseData,
+  });
+
+  const seenIds = new Set();
+  let t = 10000;
+  for (let i = 0; i < MAX_PHOTOS + 15; i++) {
+    t += SHUTTER_COOLDOWN_MS + 1;
+    const r = store.capturePhoto({ mode: "PHOTO", zoom: "1x", now: t });
+    assert.equal(r.ok, true);
+    assert.equal(seenIds.has(r.photo.id), false, `Duplicate PhotoRecord.id: ${r.photo.id}`);
+    seenIds.add(r.photo.id);
+  }
+  assert.equal(store.state.photos.length, MAX_PHOTOS);
+  assert.equal(store.state.nextPhotoSeq, MAX_PHOTOS + 16);
+
+  // Simulate deleting photos (trimming array) and reloading, then capturing again with same timestamp mod 10000
+  store.setState((s) => ({ ...s, photos: s.photos.slice(10) }));
+  const reloaded = new GameStore({
+    adapter: new StorageAdapter(sharedMem),
+    caseData,
+  });
+  const afterDelete = reloaded.capturePhoto({ mode: "PHOTO", zoom: "1x", now: 10000 + SHUTTER_COOLDOWN_MS + 1 });
+  assert.equal(afterDelete.ok, true);
+  assert.equal(seenIds.has(afterDelete.photo.id), false, `ID collided after delete/reload: ${afterDelete.photo.id}`);
+
+  // Verify store.onReset() resets camState to defaults
+  let camState = {
+    mode: "UV",
+    zoom: "2x",
+    facing: "front",
+    flash: true,
+    isLive: true,
+    pan: { x: 40, y: -30 },
+    focusPoint: { x: 0.3, y: 0.7 },
+    lockedHotspotId: "neck_bruise",
+  };
+  let resetCalls = 0;
+  reloaded.onReset(() => {
+    resetCalls += 1;
+    camState = createDefaultCameraState();
+  });
+
+  reloaded.reset();
+  assert.equal(resetCalls, 1);
+  assert.deepEqual(camState, createDefaultCameraState());
+  assert.equal(reloaded.state.nextPhotoSeq, 1);
+  assert.equal(reloaded.state.photos.length, 0);
+});
+
+test("Chat bot covers all reply branches (back_mark, frontCam, noHotspot) and phase1-sandbox.json schema is valid", () => {
+  // 1) Schema consistency check for phase1-sandbox.json
+  assert.equal(typeof caseData.id, "string");
+  assert.equal(typeof caseData.clock, "string");
+  assert.ok(Number.isFinite(caseData.corpse?.thermometerC));
+  assert.ok(Array.isArray(caseData.corpse?.trayItems) && caseData.corpse.trayItems.length > 0);
+  for (const item of caseData.corpse.trayItems) {
+    assert.ok(typeof item.id === "string" && item.id.trim());
+    assert.ok(typeof item.label === "string" && item.label.trim());
+    assert.ok(typeof item.note === "string" && item.note.trim());
+  }
+
+  const chatTest = caseData.chats?.find((c) => c.id === "chat_test");
+  assert.ok(chatTest, "chat_test thread missing in phase1-sandbox.json");
+  assert.ok(typeof chatTest.replies?.frontCam === "string" && chatTest.replies.frontCam.trim());
+  assert.ok(typeof chatTest.replies?.noHotspot === "string" && chatTest.replies.noHotspot.trim());
+
+  assert.ok(Array.isArray(caseData.hotspots) && caseData.hotspots.length >= 2);
+  for (const hs of caseData.hotspots) {
+    assert.ok(typeof hs.id === "string" && hs.id.trim());
+    assert.ok(["front", "back", "both"].includes(hs.side || "front"));
+    assert.ok(Number.isFinite(hs.x) && Number.isFinite(hs.y));
+    assert.ok(Number.isFinite(hs.radius) && hs.radius > 0);
+    assert.ok(
+      typeof chatTest.replies?.byHotspot?.[hs.id] === "string" && chatTest.replies.byHotspot[hs.id].trim(),
+      `Missing chat_test reply for hotspot ${hs.id}`
+    );
+  }
+
+  // 2) Exercise back_mark, frontCam, and noHotspot reply branches
+  const store = new GameStore({
+    adapter: new StorageAdapter(createMemoryStorage()),
+    caseData,
+  });
+
+  // back_mark (corpse flipped + PHOTO 1x on back_mark)
+  store.toggleCorpseFlip();
+  const capBack = store.capturePhoto({
+    mode: "PHOTO",
+    zoom: "1x",
+    facing: "back",
+    pan: { x: 0, y: 0 },
+    focusPoint: { x: 0.5, y: 0.488 },
+    now: 20000,
+  });
+  assert.equal(capBack.ok, true);
+  assert.equal(capBack.photo.hotspotId, "back_mark");
+  const resBack = store.sendPhotoToChat("chat_test", capBack.photo.id, caseData);
+  assert.equal(resBack.ok, true);
+  assert.equal(resBack.botMessage.text, chatTest.replies.byHotspot.back_mark);
+
+  // frontCam
+  const capFront = store.capturePhoto({
+    mode: "PHOTO",
+    zoom: "1x",
+    facing: "front",
+    now: 20500,
+  });
+  assert.equal(capFront.ok, true);
+  assert.equal(capFront.photo.hotspotId, null);
+  const resFront = store.sendPhotoToChat("chat_test", capFront.photo.id, caseData);
+  assert.equal(resFront.ok, true);
+  assert.equal(resFront.botMessage.text, chatTest.replies.frontCam);
+
+  // noHotspot (empty corner of autopsy room)
+  const capEmpty = store.capturePhoto({
+    mode: "PHOTO",
+    zoom: "1x",
+    facing: "back",
+    pan: { x: 0, y: 0 },
+    focusPoint: { x: 0.12, y: 0.88 },
+    now: 21000,
+  });
+  assert.equal(capEmpty.ok, true);
+  assert.equal(capEmpty.photo.hotspotId, null);
+  const resEmpty = store.sendPhotoToChat("chat_test", capEmpty.photo.id, caseData);
+  assert.equal(resEmpty.ok, true);
+  assert.equal(resEmpty.botMessage.text, chatTest.replies.noHotspot);
 });
