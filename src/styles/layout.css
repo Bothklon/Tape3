@@ -85,7 +85,7 @@ select {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: calc(12px + var(--safe-top)) 14px calc(16px + var(--safe-bottom));
+  padding: calc(46px + var(--safe-top)) 14px calc(16px + var(--safe-bottom));
   contain: layout paint style;
   transition: opacity 180ms ease, transform 200ms ease;
 }
@@ -216,26 +216,6 @@ select {
   text-align: center;
   white-space: normal;
   word-break: keep-all;
-}
-
-@media (max-width: 375px) {
-  .autopsy-hud {
-    padding: calc(10px + var(--safe-top)) 10px calc(12px + var(--safe-bottom));
-  }
-
-  .autopsy-toolbar {
-    gap: 5px;
-    padding: 6px;
-  }
-
-  .tool-btn {
-    padding: 6px 2px;
-    min-height: 56px;
-  }
-
-  .phone-app-viewport {
-    padding: 6px 10px 10px;
-  }
 }
 
 /* Layer 3: Phone OS 85% Bottom Sheet */
@@ -604,7 +584,7 @@ select {
   background: rgba(8, 10, 14, 0.94);
   display: flex;
   flex-direction: column;
-  padding: calc(12px + var(--safe-top)) 14px calc(16px + var(--safe-bottom));
+  padding: calc(46px + var(--safe-top)) 14px calc(16px + var(--safe-bottom));
 }
 
 .modal-overlay.is-hidden {
@@ -754,4 +734,32 @@ select {
   color: var(--paper-edge);
   font-size: 16px;
   font-weight: 700;
+}
+
+@media (max-width: 375px) {
+  .autopsy-hud {
+    padding: calc(44px + var(--safe-top)) 10px calc(12px + var(--safe-bottom));
+  }
+
+  .case-badge {
+    padding: 4px 10px;
+  }
+
+  .debug-hud {
+    padding: 2px 8px;
+  }
+
+  .autopsy-toolbar {
+    gap: 5px;
+    padding: 6px;
+  }
+
+  .tool-btn {
+    padding: 6px 2px;
+    min-height: 56px;
+  }
+
+  .phone-app-viewport {
+    padding: 6px 10px 10px;
+  }
 }

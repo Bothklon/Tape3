@@ -181,22 +181,6 @@
   pointer-events: none;
 }
 
-@media (max-width: 375px) {
-  .camera-top-bar {
-    padding: calc(8px + var(--safe-top)) 10px 6px;
-  }
-
-  .camera-bottom-deck {
-    padding: 6px 10px calc(10px + var(--safe-bottom));
-    gap: 6px;
-  }
-
-  .camera-zoom-row {
-    gap: 6px;
-    padding: 3px 6px;
-  }
-}
-
 /* Bottom Camera Deck */
 .camera-bottom-deck {
   background: var(--surface-dark);
@@ -304,4 +288,20 @@
   opacity: 0;
   pointer-events: none;
   transition: opacity 110ms ease-out;
+}
+
+@media (max-width: 375px) {
+  .camera-top-bar {
+    padding: calc(8px + var(--safe-top)) 10px 6px;
+  }
+
+  .camera-bottom-deck {
+    padding: 6px 10px calc(10px + var(--safe-bottom));
+    gap: 6px;
+  }
+
+  .camera-zoom-row {
+    gap: 6px;
+    padding: 3px 6px;
+  }
 }
