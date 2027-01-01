@@ -122,6 +122,10 @@
   transform: translate(-50%, -50%) scale(1.14);
 }
 
+.camera-focus-box.is-hidden {
+  display: none;
+}
+
 .camera-hotspot-pill {
   position: absolute;
   bottom: 62px;
@@ -219,6 +223,11 @@
 
 .cam-mode-btn.is-stub {
   color: var(--text-muted);
+}
+
+.cam-mode-btn:disabled {
+  opacity: 0.38;
+  pointer-events: none;
 }
 
 .camera-shutter-row {

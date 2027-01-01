@@ -100,23 +100,28 @@ export function createCameraUi({ mountEl, store, scene, foley, shutterFlash, cas
   const unsubReset = typeof store.onReset === "function" ? store.onReset(resetCameraState) : () => {};
 
   function updateFocusVisuals(pulse = false) {
-    const canvasRect = mountEl.getBoundingClientRect();
-    const vfRect = viewfinder.getBoundingClientRect();
-    if (canvasRect.width > 0 && vfRect.width > 0) {
-      const { leftPct, topPct } = canvasNormalizedToViewfinderPercent(
-        camState.focusPoint,
-        canvasRect,
-        vfRect
-      );
-      focusBox.style.left = `${leftPct.toFixed(2)}%`;
-      focusBox.style.top = `${topPct.toFixed(2)}%`;
-    } else {
-      focusBox.style.left = `${(camState.focusPoint.x * 100).toFixed(1)}%`;
-      focusBox.style.top = `${(camState.focusPoint.y * 100).toFixed(1)}%`;
-    }
-    if (pulse) {
-      focusBox.classList.add("is-pulse");
-      setTimeout(() => focusBox.classList.remove("is-pulse"), 140);
+    const isFront = camState.facing === "front";
+    focusBox.classList.toggle("is-hidden", isFront);
+
+    if (!isFront) {
+      const canvasRect = mountEl.getBoundingClientRect();
+      const vfRect = viewfinder.getBoundingClientRect();
+      if (canvasRect.width > 0 && vfRect.width > 0) {
+        const { leftPct, topPct } = canvasNormalizedToViewfinderPercent(
+          camState.focusPoint,
+          canvasRect,
+          vfRect
+        );
+        focusBox.style.left = `${leftPct.toFixed(2)}%`;
+        focusBox.style.top = `${topPct.toFixed(2)}%`;
+      } else {
+        focusBox.style.left = `${(camState.focusPoint.x * 100).toFixed(1)}%`;
+        focusBox.style.top = `${(camState.focusPoint.y * 100).toFixed(1)}%`;
+      }
+      if (pulse) {
+        focusBox.classList.add("is-pulse");
+        setTimeout(() => focusBox.classList.remove("is-pulse"), 140);
+      }
     }
 
     const hotspots = caseData?.hotspots || [];
@@ -141,20 +146,27 @@ export function createCameraUi({ mountEl, store, scene, foley, shutterFlash, cas
   }
 
   function syncControls() {
-    btnFlash.classList.toggle("is-active", camState.flash && camState.mode === "PHOTO");
+    const isFront = camState.facing === "front";
+    const effectiveMode = isFront ? "PHOTO" : camState.mode;
+
+    btnFlash.classList.toggle("is-active", !isFront && camState.flash && effectiveMode === "PHOTO");
     btnLive.classList.toggle("is-active", camState.isLive);
-    btnShutter.classList.toggle("is-uv", camState.mode === "UV");
+    btnShutter.classList.toggle("is-uv", effectiveMode === "UV");
 
     for (const b of zoomBtns) {
-      b.classList.toggle("is-active", b.dataset.zoom === camState.zoom);
-      b.disabled = camState.facing === "front";
+      b.classList.toggle("is-active", !isFront && b.dataset.zoom === camState.zoom);
+      b.disabled = isFront;
     }
     for (const b of modeBtns) {
-      b.classList.toggle("is-active", b.dataset.mode === camState.mode);
+      const modeKey = b.dataset.mode;
+      b.classList.toggle("is-active", modeKey === effectiveMode);
+      if (modeKey === "UV") {
+        b.disabled = isFront;
+      }
     }
 
     scene.setCameraState({
-      mode: camState.mode,
+      mode: effectiveMode,
       zoom: camState.zoom,
       facing: camState.facing,
       pan: camState.pan,
@@ -212,6 +224,10 @@ export function createCameraUi({ mountEl, store, scene, foley, shutterFlash, cas
 
   // Top controls
   btnFlash.addEventListener("click", () => {
+    if (camState.facing === "front") {
+      showToast("แฟลชใช้ได้เฉพาะกล้องหลัง");
+      return;
+    }
     if (camState.mode !== "PHOTO") {
       showToast("แฟลชใช้ได้เฉพาะโหมด PHOTO");
       return;
@@ -255,6 +271,11 @@ export function createCameraUi({ mountEl, store, scene, foley, shutterFlash, cas
       if (m === "VIDEO") {
         foley.play("tap");
         showToast("โหมดวิดีโอยังไม่เปิดใช้ใน Phase 1");
+        return;
+      }
+      if (m === "UV" && camState.facing === "front") {
+        foley.play("tap");
+        showToast("โหมด UV ใช้ได้เฉพาะกล้องหลัง");
         return;
       }
       camState.mode = m;

@@ -28,15 +28,26 @@ async function boot() {
   const unlockBtn = document.getElementById("unlock-start-btn");
 
   let toastTimer = null;
+  function hideToast() {
+    if (toastTimer) {
+      clearTimeout(toastTimer);
+      toastTimer = null;
+    }
+    toastEl.classList.remove("is-visible");
+  }
+
   function showToast(message, durationMs = 2200) {
     toastEl.textContent = message;
     toastEl.classList.add("is-visible");
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
-      toastEl.classList.remove("is-visible");
-      toastTimer = null;
+      hideToast();
     }, durationMs);
   }
+
+  toastEl.addEventListener("click", () => {
+    hideToast();
+  });
 
   const caseData = await loadCaseData();
   const store = new GameStore({
@@ -67,6 +78,7 @@ async function boot() {
   const phoneOs = createPhoneOs({ mountEl: shell, store, scene, foley, caseData, showToast });
 
   const renderAll = (state) => {
+    shell.dataset.viewMode = state.viewMode || "autopsy";
     hud.render(state);
     cameraUi.render(state);
     phoneOs.render(state);

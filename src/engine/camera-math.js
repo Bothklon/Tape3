@@ -72,6 +72,7 @@ export function clampFocusPoint(focusPoint) {
 export function createDefaultCameraState() {
   return {
     mode: "PHOTO",
+    savedBackMode: null,
     zoom: "1x",
     facing: "back",
     flash: false,
@@ -153,12 +154,31 @@ export function focusPointToWorld({
 
 /**
  * Reset focus & pan when switching facing (e.g. back <-> front).
+ * Front camera forces PHOTO mode temporarily (restoring previous back mode when returning to back).
  */
 export function applyFacingSwitch(rig, nextFacing) {
   const facing = VALID_FACINGS.includes(nextFacing) ? nextFacing : "back";
+  const prevMode = VALID_MODES.includes(rig?.mode) ? rig.mode : "PHOTO";
+
+  if (facing === "front") {
+    return {
+      ...rig,
+      facing: "front",
+      mode: "PHOTO",
+      flash: false,
+      savedBackMode: rig?.facing === "front" ? (rig.savedBackMode ?? prevMode) : prevMode,
+      focusPoint: { x: 0.5, y: 0.5 },
+      pan: { x: 0, y: 0 },
+      lockedHotspotId: null,
+    };
+  }
+
+  const restoredMode = VALID_MODES.includes(rig?.savedBackMode) ? rig.savedBackMode : prevMode;
   return {
     ...rig,
-    facing,
+    facing: "back",
+    mode: restoredMode,
+    savedBackMode: null,
     focusPoint: { x: 0.5, y: 0.5 },
     pan: { x: 0, y: 0 },
     lockedHotspotId: null,

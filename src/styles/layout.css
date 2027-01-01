@@ -656,14 +656,14 @@ select {
   pointer-events: none;
 }
 
-/* Toast Notification */
+/* Toast Notification — floats above bottom controls in every mode, tap to dismiss */
 .toast-banner {
   position: absolute;
-  top: calc(54px + var(--safe-top));
+  bottom: calc(114px + var(--safe-bottom));
   left: 50%;
-  transform: translate(-50%, -12px);
+  transform: translate(-50%, 10px);
   z-index: var(--z-debug);
-  background: rgba(16, 20, 26, 0.92);
+  background: rgba(16, 20, 26, 0.94);
   border: 1px solid var(--surface-border);
   border-radius: 14px;
   padding: 10px 16px;
@@ -671,14 +671,25 @@ select {
   text-align: center;
   font-size: 14px;
   line-height: var(--line-thai);
+  box-shadow: 0 6px 18px var(--shadow-ink);
   opacity: 0;
   pointer-events: none;
   transition: opacity 180ms ease, transform 180ms ease;
 }
 
+.app-shell[data-view-mode="camera"] .toast-banner {
+  bottom: calc(214px + var(--safe-bottom));
+}
+
+.app-shell[data-view-mode="phone"] .toast-banner {
+  bottom: calc(124px + var(--safe-bottom));
+}
+
 .toast-banner.is-visible {
   opacity: 1;
   transform: translate(-50%, 0);
+  pointer-events: auto;
+  cursor: pointer;
 }
 
 /* Audio Unlock Boot Overlay */
@@ -761,5 +772,18 @@ select {
 
   .phone-app-viewport {
     padding: 6px 10px 10px;
+  }
+
+  .toast-banner {
+    bottom: calc(106px + var(--safe-bottom));
+    padding: 8px 14px;
+  }
+
+  .app-shell[data-view-mode="camera"] .toast-banner {
+    bottom: calc(196px + var(--safe-bottom));
+  }
+
+  .app-shell[data-view-mode="phone"] .toast-banner {
+    bottom: calc(116px + var(--safe-bottom));
   }
 }
