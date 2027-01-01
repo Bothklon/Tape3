@@ -26,10 +26,23 @@ import {
   sanitizeState,
 } from "../src/engine/state.js";
 
+import {
+  computeParallaxOffset,
+  createFlipGuard,
+} from "../src/engine/fx/paper-25d.js";
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, "..");
 const CASE_PATH = path.join(ROOT_DIR, "src", "cases", "phase1-sandbox.json");
+const SFX_PATH = path.join(ROOT_DIR, "src", "cases", "sfx-cues.json");
 const caseData = JSON.parse(fs.readFileSync(CASE_PATH, "utf8"));
+const sfxData = JSON.parse(fs.readFileSync(SFX_PATH, "utf8"));
+
+function replyTextOf(entry) {
+  if (typeof entry === "string") return entry.trim();
+  if (entry && typeof entry === "object" && typeof entry.text === "string") return entry.text.trim();
+  return "";
+}
 
 test("State Schema v1 uses toolReadings.thermometer and sanitizes corrupt saves", () => {
   const init = createInitialState();
@@ -158,15 +171,25 @@ test("Camera math clamps pan and enforces UV, corpseFlipped, and front-cam edge 
   });
   assert.equal(backWhenFlipped, "back_mark");
 
-  // 4) Switching to front camera resets focus & forces hotspotId = null
+  // 4) Switching to front camera resets focus, forces mode = PHOTO, flash = false, and hotspotId = null
   const switched = applyFacingSwitch(
-    { facing: "back", focusPoint: neckFocus, pan: neckPan, lockedHotspotId: "neck_bruise" },
+    { facing: "back", mode: "UV", flash: true, focusPoint: neckFocus, pan: neckPan, lockedHotspotId: "neck_bruise" },
     "front"
   );
   assert.equal(switched.facing, "front");
+  assert.equal(switched.mode, "PHOTO");
+  assert.equal(switched.flash, false);
+  assert.equal(switched.savedBackMode, "UV");
   assert.deepEqual(switched.focusPoint, { x: 0.5, y: 0.5 });
   assert.deepEqual(switched.pan, { x: 0, y: 0 });
   assert.equal(switched.lockedHotspotId, null);
+
+  // Switching back to back camera restores savedBackMode cleanly
+  const switchedBack = applyFacingSwitch(switched, "back");
+  assert.equal(switchedBack.facing, "back");
+  assert.equal(switchedBack.mode, "UV");
+  assert.equal(switchedBack.savedBackMode, null);
+  assert.equal(switchedBack.lockedHotspotId, null);
 
   const frontResult = evaluateHotspot({
     hotspots: caseData.hotspots,
@@ -240,10 +263,13 @@ test("End-to-End Phase 1 Loop: thermometer -> UV 2x neck_bruise -> chat_test -> 
   assert.equal(cap.photo.isLive, true);
   assert.ok(store1.state.inspectedHotspots.includes("neck_bruise"));
 
-  // 3. Send photo to chat_test -> bot verifies neck_bruise
+  // 3. Send photo to chat_test -> bot verifies neck_bruise (supports string or { text, juice })
+  const chatTest = caseData.chats.find((c) => c.id === "chat_test");
+  const expectedNeckReply = replyTextOf(chatTest.replies.byHotspot.neck_bruise);
   const sent = store1.sendPhotoToChat("chat_test", cap.photo.id, caseData);
   assert.equal(sent.ok, true);
-  assert.match(sent.botMessage.text, /neck_bruise/);
+  assert.equal(sent.botMessage.text, expectedNeckReply);
+  assert.ok(sent.botMessage.text.length > 0);
   assert.deepEqual(store1.state.sentPhotosByChat.chat_test, [cap.photo.id]);
 
   // 4. Simulate page reload with fresh GameStore on same StorageAdapter
@@ -383,8 +409,8 @@ test("Chat bot covers all reply branches (back_mark, frontCam, noHotspot) and ph
 
   const chatTest = caseData.chats?.find((c) => c.id === "chat_test");
   assert.ok(chatTest, "chat_test thread missing in phase1-sandbox.json");
-  assert.ok(typeof chatTest.replies?.frontCam === "string" && chatTest.replies.frontCam.trim());
-  assert.ok(typeof chatTest.replies?.noHotspot === "string" && chatTest.replies.noHotspot.trim());
+  assert.ok(replyTextOf(chatTest.replies?.frontCam).length > 0, "frontCam reply missing");
+  assert.ok(replyTextOf(chatTest.replies?.noHotspot).length > 0, "noHotspot reply missing");
 
   assert.ok(Array.isArray(caseData.hotspots) && caseData.hotspots.length >= 2);
   for (const hs of caseData.hotspots) {
@@ -393,7 +419,7 @@ test("Chat bot covers all reply branches (back_mark, frontCam, noHotspot) and ph
     assert.ok(Number.isFinite(hs.x) && Number.isFinite(hs.y));
     assert.ok(Number.isFinite(hs.radius) && hs.radius > 0);
     assert.ok(
-      typeof chatTest.replies?.byHotspot?.[hs.id] === "string" && chatTest.replies.byHotspot[hs.id].trim(),
+      replyTextOf(chatTest.replies?.byHotspot?.[hs.id]).length > 0,
       `Missing chat_test reply for hotspot ${hs.id}`
     );
   }
@@ -418,7 +444,7 @@ test("Chat bot covers all reply branches (back_mark, frontCam, noHotspot) and ph
   assert.equal(capBack.photo.hotspotId, "back_mark");
   const resBack = store.sendPhotoToChat("chat_test", capBack.photo.id, caseData);
   assert.equal(resBack.ok, true);
-  assert.equal(resBack.botMessage.text, chatTest.replies.byHotspot.back_mark);
+  assert.equal(resBack.botMessage.text, replyTextOf(chatTest.replies.byHotspot.back_mark));
 
   // frontCam
   const capFront = store.capturePhoto({
@@ -431,7 +457,7 @@ test("Chat bot covers all reply branches (back_mark, frontCam, noHotspot) and ph
   assert.equal(capFront.photo.hotspotId, null);
   const resFront = store.sendPhotoToChat("chat_test", capFront.photo.id, caseData);
   assert.equal(resFront.ok, true);
-  assert.equal(resFront.botMessage.text, chatTest.replies.frontCam);
+  assert.equal(resFront.botMessage.text, replyTextOf(chatTest.replies.frontCam));
 
   // noHotspot (empty corner of autopsy room)
   const capEmpty = store.capturePhoto({
@@ -446,5 +472,81 @@ test("Chat bot covers all reply branches (back_mark, frontCam, noHotspot) and ph
   assert.equal(capEmpty.photo.hotspotId, null);
   const resEmpty = store.sendPhotoToChat("chat_test", capEmpty.photo.id, caseData);
   assert.equal(resEmpty.ok, true);
-  assert.equal(resEmpty.botMessage.text, chatTest.replies.noHotspot);
+  assert.equal(resEmpty.botMessage.text, replyTextOf(chatTest.replies.noHotspot));
+});
+
+test("Cross-check: every juice.sfx in phase1-sandbox.json exists in sfx-cues.json", () => {
+  assert.ok(sfxData && typeof sfxData.cues === "object" && !Array.isArray(sfxData.cues));
+  const validCues = new Set(Object.keys(sfxData.cues));
+  assert.ok(validCues.size >= 10, "sfx-cues.json should define core foley/ui/ambient cues");
+
+  const foundJuiceSfx = [];
+  const walkObj = (node, trail) => {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      node.forEach((item, i) => walkObj(item, `${trail}[${i}]`));
+      return;
+    }
+    if (node.juice && typeof node.juice === "object" && node.juice.sfx !== undefined) {
+      assert.equal(typeof node.juice.sfx, "string", `Invalid juice.sfx type at ${trail}`);
+      assert.ok(
+        validCues.has(node.juice.sfx),
+        `Unknown juice.sfx "${node.juice.sfx}" at ${trail} — not found in src/cases/sfx-cues.json`
+      );
+      foundJuiceSfx.push(node.juice.sfx);
+    }
+    for (const [k, v] of Object.entries(node)) {
+      walkObj(v, trail ? `${trail}.${k}` : k);
+    }
+  };
+
+  walkObj(caseData, "phase1-sandbox");
+  assert.ok(foundJuiceSfx.length >= 4, "Expected juice.sfx cues on chat_test replies");
+});
+
+test("Paper 2.5D flip guard blocks rapid re-entrant flips and parallax stays bounded", () => {
+  const guard = createFlipGuard(false);
+  assert.equal(guard.isFlipping(), false);
+  assert.equal(guard.isFlipped(), false);
+
+  // Unchanged target is rejected
+  const noop = guard.requestFlip(false);
+  assert.equal(noop.accepted, false);
+  assert.equal(noop.reason, "unchanged");
+
+  // First flip accepted
+  const first = guard.requestFlip(true);
+  assert.equal(first.accepted, true);
+  assert.equal(guard.isFlipping(), true);
+
+  // Rapid spam while flipping MUST be rejected as busy
+  const spam1 = guard.requestFlip(false);
+  assert.equal(spam1.accepted, false);
+  assert.equal(spam1.reason, "busy");
+  const spam2 = guard.requestFlip(true);
+  assert.equal(spam2.accepted, false);
+  assert.equal(spam2.reason, "busy");
+
+  // Complete flip releases guard and updates state
+  const after = guard.completeFlip();
+  assert.equal(after, true);
+  assert.equal(guard.isFlipping(), false);
+  assert.equal(guard.isFlipped(), true);
+
+  // Next flip works and forceReset clears cleanly
+  const backFlip = guard.requestFlip(false);
+  assert.equal(backFlip.accepted, true);
+  guard.forceReset(false);
+  assert.equal(guard.isFlipping(), false);
+  assert.equal(guard.isFlipped(), false);
+
+  // Parallax math produces finite bounded offsets
+  const off = computeParallaxOffset({
+    focusPoint: { x: 0.9, y: 0.1 },
+    pan: { x: 120, y: -100 },
+    zoomScale: 2.1,
+    depth: -0.6,
+  });
+  assert.ok(Number.isFinite(off.x) && Number.isFinite(off.y));
+  assert.ok(Math.abs(off.x) <= 30 && Math.abs(off.y) <= 25);
 });
