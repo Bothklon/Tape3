@@ -15,6 +15,13 @@ import {
 import { createPaperOverlay } from "./fx/paper-overlay.js";
 import { createUvGlowRig } from "./fx/uv-glow.js";
 import { createPaperCutPart, stepSpring } from "./fx/shadow-puppetry.js";
+import {
+  createCutoutUvOverlay,
+  createParallaxRig,
+  createPendulumSpring,
+  createPerspectiveFlipController,
+  createPrebakedDofLayer,
+} from "./fx/paper-25d.js";
 
 const SCENE_W = DEFAULT_SCENE_SIZE.width;
 const SCENE_H = DEFAULT_SCENE_SIZE.height;
@@ -267,6 +274,18 @@ export async function createAutopsyScene({
   };
   document.addEventListener("visibilitychange", handleVisibility);
 
+  // Optional 2x Baked Watercolor Paper-Cut module (src/engine/art/morgue-baker.js)
+  let bakedArt = null;
+  try {
+    const bakerMod = await import("./art/morgue-baker.js");
+    const bakerFn = bakerMod?.bakeMorgueAssets || bakerMod?.createMorgueBakedAssets || bakerMod?.default;
+    if (typeof bakerFn === "function") {
+      bakedArt = await bakerFn(PIXI, { width: SCENE_W, height: SCENE_H });
+    }
+  } catch {
+    bakedArt = null;
+  }
+
   // Root world container (transformed by camera zoom & pan)
   const cameraWorld = new PIXI.Container();
   cameraWorld.pivot.set(SCENE_W / 2, SCENE_H / 2);
@@ -346,7 +365,16 @@ export async function createAutopsyScene({
   if (typeof walls.cacheAsTexture === "function") {
     walls.cacheAsTexture(true);
   }
+  walls.isRenderGroup = true;
   cameraWorld.addChild(walls);
+
+  // Pre-baked 1/4-res Depth-of-Field backdrop (fades in smoothly at 2x macro zoom, zero BlurFilter)
+  const dofLayer = createPrebakedDofLayer(PIXI, {
+    width: SCENE_W,
+    height: SCENE_H,
+    sourceCanvas: bakedArt?.dofCanvas || null,
+  });
+  cameraWorld.addChild(dofLayer.sprite);
 
   // --- Layer 2: backlightGlow (Cold 2 AM Overhead Fluorescent Tube) ---
   const backlightGlow = new PIXI.Container();
@@ -366,6 +394,7 @@ export async function createAutopsyScene({
 
   // --- Layer 3: roomInterior (Stainless Autopsy Table + Cute-Uncanny Paper-Cut Corpse + Tray) ---
   const roomInterior = new PIXI.Container();
+  roomInterior.isRenderGroup = true;
   cameraWorld.addChild(roomInterior);
 
   // Stainless steel autopsy table with drainage channel rim
@@ -391,7 +420,7 @@ export async function createAutopsyScene({
     .poly([70, 226, 184, 226, 70, 368]).fill({ color: 0xe2f2ef, alpha: 0.08 });
   roomInterior.addChild(table.group, tableRim);
 
-  // Tape1 ruled-line Case Tag (#03) clipped to lower-right corner of autopsy table
+  // Tape1 ruled-line Case Tag (#03) clipped to lower-right corner of autopsy table (top-pivoted pendulum)
   const caseTag = createRuledPaperTag(PIXI, {
     x: 252,
     y: 626,
@@ -401,6 +430,7 @@ export async function createAutopsyScene({
     label: "#03",
     rotation: -0.08,
   });
+  const caseTagSpring = createPendulumSpring({ baseRotation: -0.08, stiffness: 88, damping: 5.5 });
   roomInterior.addChild(caseTag);
 
   // Corpse container (front & back groups, flip spring)
@@ -666,6 +696,48 @@ export async function createAutopsyScene({
   );
   corpseRoot.addChild(corpseBack);
 
+  // Separated Paper-Doll Rig handles (ready for Phase 2 micro-uncanny eye/finger animations)
+  const corpseRigParts = {
+    corpseRoot,
+    corpseFront,
+    corpseBack,
+    handLeft,
+    handRight,
+    faceDetail,
+    neckUv: null,
+    baked: bakedArt?.rig || null,
+  };
+
+  // If morgue-baker.js provides 2x baked hero sprites, mount them cleanly over procedural base
+  if (bakedArt?.corpseFrontTexture) {
+    corpseFront.removeChildren();
+    const sFront = new PIXI.Sprite(bakedArt.corpseFrontTexture);
+    sFront.anchor.set(0.5);
+    corpseFront.addChild(sFront);
+    if (bakedArt.rig?.eyelids) corpseFront.addChild(bakedArt.rig.eyelids);
+    if (bakedArt.rig?.hands) corpseFront.addChild(bakedArt.rig.hands);
+  }
+  if (bakedArt?.corpseBackTexture) {
+    corpseBack.removeChildren();
+    const sBack = new PIXI.Sprite(bakedArt.corpseBackTexture);
+    sBack.anchor.set(0.5);
+    corpseBack.addChild(sBack);
+  }
+
+  // PerspectiveMesh 0 -> 180 deg Y-axis flip controller (immediate destroy(true) after flip)
+  const flipController = createPerspectiveFlipController(PIXI, {
+    renderer: app.renderer,
+    parent: corpseRoot,
+    frontNode: corpseFront,
+    backNode: corpseBack,
+    captureWidth: 260,
+    captureHeight: 460,
+    pivotOffsetX: 130,
+    pivotOffsetY: 230,
+    durationMs: 360,
+    initialFlipped: false,
+  });
+
   // Personal effects tray (slides in from right when trayOpen)
   const trayGroup = new PIXI.Container();
   trayGroup.position.set(SCENE_W + 90, 560);
@@ -727,15 +799,29 @@ export async function createAutopsyScene({
   }
   neckBruise.blendMode = "add";
   uvRevealLayer.addChild(neckBruise);
+  if (bakedArt?.uvNeckTexture) {
+    const uvSprite = new PIXI.Sprite(bakedArt.uvNeckTexture);
+    uvSprite.anchor.set(0.5);
+    uvSprite.position.set(195, 318);
+    uvSprite.blendMode = "add";
+    uvRevealLayer.addChild(uvSprite);
+    corpseRigParts.neckUv = uvSprite;
+  } else {
+    corpseRigParts.neckUv = neckBruise;
+  }
   cameraWorld.addChild(uvRevealLayer);
 
-  // Quarter-res UV glow overlay on stage
+  // Cut-out UV Spotlight overlay (Graphics.cut()) + Quarter-res UV radial glow
+  const cutoutUv = createCutoutUvOverlay(PIXI, SCENE_W, SCENE_H);
+  app.stage.addChild(cutoutUv.graphics);
+
   const uvGlowRig = createUvGlowRig(PIXI, SCENE_W, SCENE_H);
   app.stage.addChild(uvGlowRig.container);
 
   // --- Layer 5: frontCamLayer (Tape1 Cute-Uncanny Doctor Selfie + Morgue 01-03 Background, Pre-uploaded) ---
   const frontCamLayer = new PIXI.Container();
   frontCamLayer.visible = false;
+  frontCamLayer.isRenderGroup = true;
 
   const frontBg = new PIXI.Graphics();
   frontBg.rect(0, 0, SCENE_W, SCENE_H).fill({ color: 0x132025 });
@@ -929,6 +1015,13 @@ export async function createAutopsyScene({
     maskPleats,
     docBangs
   );
+  if (bakedArt?.frontCamTexture) {
+    frontCamLayer.removeChildren();
+    const frontSprite = new PIXI.Sprite(bakedArt.frontCamTexture);
+    frontSprite.width = SCENE_W;
+    frontSprite.height = SCENE_H;
+    frontCamLayer.addChild(frontSprite);
+  }
   app.stage.addChild(frontCamLayer);
 
   // Pre-upload frontCamLayer to GPU if prepare plugin exists (prevents hitch on first toggle)
@@ -940,7 +1033,7 @@ export async function createAutopsyScene({
     // non-fatal fallback
   }
 
-  // --- Layer 6: fgCutoutFrame (Shadow-Box Vignette Frame) ---
+  // --- Layer 6: fgCutoutFrame (Shadow-Box Vignette Frame, RenderGroup) ---
   const fgCutoutFrame = new PIXI.Graphics();
   fgCutoutFrame
     .rect(0, 0, SCENE_W, 18).fill({ color: 0x0a0e12, alpha: 0.5 })
@@ -948,7 +1041,16 @@ export async function createAutopsyScene({
     .rect(0, 0, 10, SCENE_H).fill({ color: 0x0a0e12, alpha: 0.35 })
     .rect(SCENE_W - 10, 0, 10, SCENE_H).fill({ color: 0x0a0e12, alpha: 0.35 });
   fgCutoutFrame.eventMode = "none";
+  fgCutoutFrame.isRenderGroup = true;
   app.stage.addChild(fgCutoutFrame);
+
+  // 2.5D Shadow-Box Parallax Rig across RenderGroups
+  const parallaxRig = createParallaxRig();
+  parallaxRig.addLayer(walls, { depth: -0.14, baseX: 0, baseY: 0, renderGroup: true });
+  parallaxRig.addLayer(dofLayer.sprite, { depth: -0.14, baseX: 0, baseY: 0, renderGroup: false });
+  parallaxRig.addLayer(backlightGlow, { depth: -0.06, baseX: 0, baseY: 0, renderGroup: false });
+  parallaxRig.addLayer(roomInterior, { depth: 0, baseX: 0, baseY: 0, renderGroup: true });
+  parallaxRig.addLayer(fgCutoutFrame, { depth: 0.22, baseX: 0, baseY: 0, renderGroup: true });
 
   // --- Layer 7: paperOverlay (Cold-Press Watercolor Paper Grain) ---
   const paperOverlay = createPaperOverlay(PIXI, SCENE_W, SCENE_H, 0.16);
@@ -992,8 +1094,21 @@ export async function createAutopsyScene({
     cameraWorld.position.set(SCENE_W / 2 + rig.currentPan.x, SCENE_H / 2 + rig.currentPan.y);
     paperOverlay.setZoomCompensation(rig.currentScale);
 
-    // Subtle overhead fluorescent 2 AM breath
+    // 2.5D Shadow-Box Parallax & Pre-baked 1/4-res DoF at 2x zoom
+    if (rig.facing === "back") {
+      parallaxRig.update({
+        focusPoint: rig.focusPoint,
+        pan: rig.currentPan,
+        zoomScale: rig.currentScale,
+        dt,
+      });
+      dofLayer.setZoomScale(rig.currentScale);
+      dofLayer.update(dt);
+    }
+
+    // Subtle overhead fluorescent 2 AM breath + pendulum case tag sway
     lampBeam.alpha = 0.08 + Math.sin(rig.elapsed * 2.4) * 0.012;
+    caseTag.rotation = caseTagSpring.step(dt);
 
     // Tray spring pop-in
     const trayTargetX = rig.trayOpen ? SCENE_W - 76 : SCENE_W + 90;
@@ -1002,15 +1117,16 @@ export async function createAutopsyScene({
     rig.trayVel = trayStep.velocity;
     trayGroup.position.x = rig.trayX;
 
-    // Corpse paper-flip spring squash
-    const flipStep = stepSpring(rig.flipScaleX, 1, rig.flipVel, 220, 18, dt);
-    rig.flipScaleX = flipStep.value;
-    rig.flipVel = flipStep.velocity;
-    corpseRoot.scale.x = Math.max(0.15, rig.flipScaleX);
+    // PerspectiveMesh 180-deg flip animation tick
+    flipController.update(dt);
 
-    // UV spotlight follows focus point
+    // Cut-out UV spotlight + glow follow focus point
     if (uvGlowRig.container.visible) {
-      uvGlowRig.setSpotPosition(rig.focusPoint.x * SCENE_W, rig.focusPoint.y * SCENE_H);
+      const spotX = rig.focusPoint.x * SCENE_W;
+      const spotY = rig.focusPoint.y * SCENE_H;
+      const spotR = rig.currentScale > 1.4 ? 126 : 104;
+      cutoutUv.setSpot(spotX, spotY, spotR);
+      uvGlowRig.setSpotPosition(spotX, spotY);
     }
 
     // FPS measurement (report every 500ms)
@@ -1033,11 +1149,14 @@ export async function createAutopsyScene({
     cameraWorld.visible = !isFront;
 
     const isUV = rig.mode === "UV" && !isFront;
-    uvRevealLayer.visible = isUV && !rig.corpseFlipped;
+    uvRevealLayer.visible = isUV && !rig.corpseFlipped && !flipController.isFlipping();
+    cutoutUv.setActive(isUV);
     uvGlowRig.setActive(isUV);
 
-    corpseFront.visible = !rig.corpseFlipped;
-    corpseBack.visible = rig.corpseFlipped;
+    if (!flipController.isFlipping()) {
+      corpseFront.visible = !rig.corpseFlipped;
+      corpseBack.visible = rig.corpseFlipped;
+    }
   }
 
   function setCameraState({ mode, zoom, facing, pan, focusPoint } = {}) {
@@ -1063,13 +1182,28 @@ export async function createAutopsyScene({
     syncSceneVisibility();
   }
 
-  function setCorpseFlipped(flipped) {
-    if (rig.corpseFlipped !== Boolean(flipped)) {
-      rig.corpseFlipped = Boolean(flipped);
-      rig.flipScaleX = 0.2;
-      rig.flipVel = 0;
+  function setCorpseFlipped(flipped, { animate = true, onComplete } = {}) {
+    const target = Boolean(flipped);
+    if (!animate) {
+      rig.corpseFlipped = flipController.setImmediate(target);
+      syncSceneVisibility();
+      onComplete?.(rig.corpseFlipped);
+      return { accepted: true, animated: false, to: rig.corpseFlipped };
+    }
+
+    const res = flipController.startFlip(target, {
+      onComplete: (finalFlipped) => {
+        rig.corpseFlipped = finalFlipped;
+        syncSceneVisibility();
+        onComplete?.(finalFlipped);
+      },
+    });
+    if (res.accepted) {
+      rig.corpseFlipped = target;
+      caseTagSpring.kick(target ? 0.24 : -0.24);
       syncSceneVisibility();
     }
+    return res;
   }
 
   function setTrayOpen(open) {
@@ -1081,6 +1215,9 @@ export async function createAutopsyScene({
    * Zero GPU RenderTexture allocation — safe for long Gallery / Chat lists.
    */
   function renderThumbnailCanvas(photoRecord, width = 160, height = 214) {
+    if (typeof bakedArt?.renderThumbnailCanvas === "function") {
+      return bakedArt.renderThumbnailCanvas(photoRecord, width, height);
+    }
     const c = document.createElement("canvas");
     c.width = width;
     c.height = height;
@@ -1230,7 +1367,10 @@ export async function createAutopsyScene({
     paperOverlay.setZoomCompensation(scale);
     syncSceneVisibility();
     if (uvGlowRig.container.visible) {
-      uvGlowRig.setSpotPosition(rig.focusPoint.x * SCENE_W, rig.focusPoint.y * SCENE_H);
+      const spotX = rig.focusPoint.x * SCENE_W;
+      const spotY = rig.focusPoint.y * SCENE_H;
+      cutoutUv.setSpot(spotX, spotY, scale > 1.4 ? 126 : 104);
+      uvGlowRig.setSpotPosition(spotX, spotY);
     }
 
     let rt = null;
@@ -1299,11 +1439,24 @@ export async function createAutopsyScene({
     setCameraState,
     setCorpseFlipped,
     setTrayOpen,
+    isFlipping: () => flipController.isFlipping(),
+    getRigParts: () => corpseRigParts,
+    getDebugStats: () => ({
+      rendererType,
+      fps: measuredFps,
+      isFlipping: flipController.isFlipping(),
+      activeFlipRenderTextures: flipController.getActiveRenderTextureCount(),
+      hasBakedArt: Boolean(bakedArt),
+    }),
     renderThumbnailCanvas,
     captureFullPreview,
     destroy() {
       document.removeEventListener("visibilitychange", handleVisibility);
       app.canvas.removeEventListener("webglcontextlost", handleWebglLost);
+      flipController.destroy();
+      cutoutUv.destroy();
+      dofLayer.destroy();
+      bakedArt?.destroy?.();
       wallWashTex.destroy(true);
       paperOverlay.destroy();
       uvGlowRig.destroy();
