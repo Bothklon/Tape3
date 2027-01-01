@@ -212,8 +212,30 @@ select {
 
 .tool-btn-label {
   font-size: 14px;
-  line-height: 1.25;
-  white-space: nowrap;
+  line-height: 1.45;
+  text-align: center;
+  white-space: normal;
+  word-break: keep-all;
+}
+
+@media (max-width: 375px) {
+  .autopsy-hud {
+    padding: calc(10px + var(--safe-top)) 10px calc(12px + var(--safe-bottom));
+  }
+
+  .autopsy-toolbar {
+    gap: 5px;
+    padding: 6px;
+  }
+
+  .tool-btn {
+    padding: 6px 2px;
+    min-height: 56px;
+  }
+
+  .phone-app-viewport {
+    padding: 6px 10px 10px;
+  }
 }
 
 /* Layer 3: Phone OS 85% Bottom Sheet */
@@ -447,7 +469,7 @@ select {
   border-radius: 6px;
   padding: 1px 6px;
   font-size: 14px;
-  line-height: 1.3;
+  line-height: 1.45;
   font-family: var(--font-mono);
 }
 
@@ -635,20 +657,22 @@ select {
   font-weight: 600;
 }
 
-/* Debug HUD (FPS + Renderer Type) */
+/* Debug HUD (FPS + Renderer Type) — centered top so it never overlaps Camera or Case HUD */
 .debug-hud {
   position: absolute;
   top: calc(10px + var(--safe-top));
-  left: 10px;
+  left: 50%;
+  transform: translateX(-50%);
   z-index: var(--z-debug);
   background: rgba(10, 12, 16, 0.78);
   border: 1px solid rgba(239, 235, 224, 0.2);
   border-radius: 10px;
-  padding: 4px 8px;
+  padding: 3px 10px;
   font-family: var(--font-mono);
   font-size: 14px;
-  line-height: 1.25;
+  line-height: 1.45;
   color: var(--clinical-teal);
+  white-space: nowrap;
   pointer-events: none;
 }
 

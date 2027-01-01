@@ -18,6 +18,41 @@ import { createPaperCutPart, stepSpring } from "./fx/shadow-puppetry.js";
 const SCENE_W = DEFAULT_SCENE_SIZE.width;
 const SCENE_H = DEFAULT_SCENE_SIZE.height;
 
+/**
+ * Quarter-resolution Cold Watercolor Wash canvas (baked once into static walls).
+ * Adds hand-painted pigment depth without any runtime filter cost.
+ */
+function createColdWashCanvas(width = 195, height = 422) {
+  const c = document.createElement("canvas");
+  c.width = width;
+  c.height = height;
+  const ctx = c.getContext("2d");
+
+  const baseGrad = ctx.createLinearGradient(0, 0, 0, height);
+  baseGrad.addColorStop(0, "#1c2b2f");
+  baseGrad.addColorStop(0.42, "#192629");
+  baseGrad.addColorStop(0.43, "#141e21");
+  baseGrad.addColorStop(1, "#0d1417");
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, 0, width, height);
+
+  // Soft watercolor pigment blooms (cool teal-slate & damp wall shadow)
+  const blooms = [
+    { x: width * 0.5, y: height * 0.16, r: width * 0.62, color: "rgba(130, 178, 172, 0.14)" },
+    { x: width * 0.18, y: height * 0.34, r: width * 0.42, color: "rgba(18, 28, 42, 0.24)" },
+    { x: width * 0.85, y: height * 0.32, r: width * 0.44, color: "rgba(18, 28, 42, 0.22)" },
+    { x: width * 0.5, y: height * 0.68, r: width * 0.68, color: "rgba(10, 16, 26, 0.28)" },
+  ];
+  for (const b of blooms) {
+    const g = ctx.createRadialGradient(b.x, b.y, 2, b.x, b.y, b.r);
+    g.addColorStop(0, b.color);
+    g.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, width, height);
+  }
+  return c;
+}
+
 // Cold Watercolor Morgue Palette (2:14 AM State Hospital)
 const PALETTE = {
   bgDeep: 0x0f1619,
@@ -100,15 +135,18 @@ export async function createAutopsyScene({
 
   // --- Layer 1: walls (Static Morgue Architecture, baked with cacheAsTexture) ---
   const walls = new PIXI.Container();
-  const wallBg = new PIXI.Graphics();
-  wallBg.rect(0, 0, SCENE_W, SCENE_H).fill({ color: PALETTE.wallBase });
+  const wallWashTex = PIXI.Texture.from(createColdWashCanvas(195, 422));
+  const wallWashSprite = new PIXI.Sprite(wallWashTex);
+  wallWashSprite.width = SCENE_W;
+  wallWashSprite.height = SCENE_H;
 
-  // Hospital cold ceramic tile grid
+  const wallBg = new PIXI.Graphics();
+  // Hospital cold ceramic tile grid over watercolor wash
   for (let x = 0; x <= SCENE_W; x += 39) {
-    wallBg.moveTo(x, 0).lineTo(x, 340).stroke({ color: PALETTE.wallTileLine, width: 1, alpha: 0.6 });
+    wallBg.moveTo(x, 0).lineTo(x, 340).stroke({ color: PALETTE.wallTileLine, width: 1, alpha: 0.52 });
   }
   for (let y = 0; y <= 340; y += 34) {
-    wallBg.moveTo(0, y).lineTo(SCENE_W, y).stroke({ color: PALETTE.wallTileLine, width: 1, alpha: 0.6 });
+    wallBg.moveTo(0, y).lineTo(SCENE_W, y).stroke({ color: PALETTE.wallTileLine, width: 1, alpha: 0.52 });
   }
 
   // Morgue cooler drawers on upper wall (Paper-cut layered rectangles)
@@ -130,10 +168,11 @@ export async function createAutopsyScene({
     walls.addChild(handle);
   }
 
-  // Floor area
+  // Subtle floor seam line
   const floor = new PIXI.Graphics();
-  floor.rect(0, 340, SCENE_W, SCENE_H - 340).fill({ color: 0x162023 });
-  walls.addChildAt(wallBg, 0);
+  floor.moveTo(0, 340).lineTo(SCENE_W, 340).stroke({ color: 0x0c1316, width: 2, alpha: 0.65 });
+  walls.addChildAt(wallWashSprite, 0);
+  walls.addChildAt(wallBg, 1);
   walls.addChild(floor);
   if (typeof walls.cacheAsTexture === "function") {
     walls.cacheAsTexture(true);
@@ -169,7 +208,10 @@ export async function createAutopsyScene({
     edgeWidth: 1.5,
   });
   const tableRim = new PIXI.Graphics();
-  tableRim.roundRect(66, 222, 258, 456, 12).stroke({ color: PALETTE.tableEdge, width: 2, alpha: 0.55 });
+  tableRim
+    .roundRect(66, 222, 258, 456, 12).stroke({ color: PALETTE.tableEdge, width: 2, alpha: 0.55 })
+    // Subtle cold-steel diagonal sheen (watercolor highlight, no filter)
+    .poly([72, 228, 178, 228, 72, 360]).fill({ color: 0xdff0ec, alpha: 0.08 });
   roomInterior.addChild(table.group, tableRim);
 
   // Corpse container (front & back groups, flip spring)
@@ -215,7 +257,13 @@ export async function createAutopsyScene({
     .moveTo(0, -156).lineTo(0, -142)
     .moveTo(-9, -133).lineTo(9, -133)
     .stroke({ color: 0x3b484d, width: 1.8, alpha: 0.75 });
-  corpseFront.addChild(shouldersFront.group, neckFront.group, headFront.group, faceDetail, sheetFront.group);
+  const sheetFolds = new PIXI.Graphics();
+  sheetFolds
+    .moveTo(-66, 12).quadraticCurveTo(0, 26, 68, 8)
+    .moveTo(-62, 86).quadraticCurveTo(-8, 102, 64, 82)
+    .moveTo(-58, 154).quadraticCurveTo(6, 168, 60, 148)
+    .stroke({ color: 0x8ea09e, width: 2, alpha: 0.34 });
+  corpseFront.addChild(shouldersFront.group, neckFront.group, headFront.group, faceDetail, sheetFront.group, sheetFolds);
   corpseRoot.addChild(corpseFront);
 
   // Back view of corpse (flipped, revealing back_mark hotspot at world ~195, 412 -> local 0, -18)
@@ -699,6 +747,7 @@ export async function createAutopsyScene({
     destroy() {
       document.removeEventListener("visibilitychange", handleVisibility);
       app.canvas.removeEventListener("webglcontextlost", handleWebglLost);
+      wallWashTex.destroy(true);
       paperOverlay.destroy();
       uvGlowRig.destroy();
       app.destroy(true, { children: true, texture: true });

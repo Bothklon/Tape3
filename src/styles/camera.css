@@ -124,16 +124,19 @@
 
 .camera-hotspot-pill {
   position: absolute;
-  bottom: 58px;
+  bottom: 62px;
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(10, 12, 16, 0.82);
+  max-width: calc(100% - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: rgba(10, 12, 16, 0.84);
   border: 1px solid rgba(255, 214, 10, 0.65);
   color: var(--iphone-yellow);
   border-radius: 999px;
   padding: 4px 12px;
   font-size: 14px;
-  line-height: 1.35;
+  line-height: 1.45;
   white-space: nowrap;
   pointer-events: none;
 }
@@ -171,6 +174,27 @@
   color: var(--iphone-yellow);
   background: rgba(255, 214, 10, 0.18);
   outline: 1px solid rgba(255, 214, 10, 0.6);
+}
+
+.cam-zoom-btn:disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+@media (max-width: 375px) {
+  .camera-top-bar {
+    padding: calc(8px + var(--safe-top)) 10px 6px;
+  }
+
+  .camera-bottom-deck {
+    padding: 6px 10px calc(10px + var(--safe-bottom));
+    gap: 6px;
+  }
+
+  .camera-zoom-row {
+    gap: 6px;
+    padding: 3px 6px;
+  }
 }
 
 /* Bottom Camera Deck */
