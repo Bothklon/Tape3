@@ -85,14 +85,26 @@ export function createAutopsyHud({ mountEl, store, scene, foley, caseData, showT
   });
 
   btnFlip.addEventListener("click", () => {
+    if (scene.isFlipping?.()) return;
+    const targetFlipped = !store.state.corpseFlipped;
+    btnFlip.disabled = true;
+    const flipRes = scene.setCorpseFlipped(targetFlipped, {
+      animate: true,
+      onComplete: () => {
+        btnFlip.disabled = false;
+      },
+    });
+    if (flipRes && flipRes.accepted === false) {
+      btnFlip.disabled = Boolean(scene.isFlipping?.());
+      return;
+    }
     const next = store.toggleCorpseFlip();
-    scene.setCorpseFlipped(next.corpseFlipped);
-    foley.play("flip");
+    foley.play("flip", { velocity: 0.85 });
     showToast(next.corpseFlipped ? "พลิกศพคว่ำหน้า (เผยด้านหลังสะบัก)" : "พลิกศพหงายหน้า");
   });
 
   btnPhone.addEventListener("click", () => {
-    foley.play("tap");
+    foley.play("phone_raise");
     store.setState((s) => ({
       ...s,
       viewMode: "phone",
@@ -121,6 +133,7 @@ export function createAutopsyHud({ mountEl, store, scene, foley, caseData, showT
     trayDrawer.classList.toggle("is-closed", !state.trayOpen);
     btnTray.classList.toggle("is-active", Boolean(state.trayOpen));
     btnFlip.classList.toggle("is-active", Boolean(state.corpseFlipped));
+    btnFlip.disabled = Boolean(scene.isFlipping?.());
   }
 
   return {

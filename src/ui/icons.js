@@ -21,6 +21,8 @@ const ICON_PATHS = {
   back: `<polyline points="15 18 9 12 15 6"/>`,
   battery: `<rect x="2" y="7" width="18" height="10" rx="2"/><rect x="4.5" y="9.5" width="11" height="5" rx="0.5" fill="currentColor" stroke="none"/><line x1="22" y1="10" x2="22" y2="14"/>`,
   attach: `<path d="m21 11-8.5 8.5a4.5 4.5 0 0 1-6.4-6.4L14.5 4.7a3 3 0 0 1 4.2 4.2l-8.4 8.4a1.5 1.5 0 0 1-2.1-2.1L15 8.4"/>`,
+  soundOn: `<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.5a9.5 9.5 0 0 1 0 13"/>`,
+  soundOff: `<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/>`,
 };
 
 export function iconSvg(name, size = 22) {
